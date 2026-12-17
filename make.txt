@@ -1,0 +1,63 @@
+APPLICATION FLOW & ARCHITECTURE
+
+1. Entry Point: EcommerceApplication.java
+   - Contains the `main` method.
+   - Initializes all Repositories (data layer) and Services (business logic layer).
+   - Serves as the main menu router, directing the user to either `AdminMenu` or `CustomerMenu`.
+   - Dummy data is initialized here to quickly test functionality.
+
+2. Presentation Layer (UI): CustomerMenu.java & AdminMenu.java
+   - These classes are responsible for interacting with the user.
+   - They use `InputUtil` to safely read user inputs (integers, strings, emails, etc.).
+   - They invoke the appropriate methods on the Services (e.g., `productService.updateProductPrice()`) and display the results or errors back to the user.
+
+3. Business Logic Layer: Services (*Service.java)
+   - ProductService: Manages product lifecycle (add, search, update, delete).
+   - CustomerService: Manages user registration, login, and profile updates.
+   - CartService: Handles adding/removing items from the cart, updating quantities, and validating that added quantities don't exceed current product stock.
+   - OrderService: Handles the checkout process. When placing an order, it:
+     a) Retrieves the user's cart.
+     b) Validates atomically that there is enough stock for ALL items in the cart (to prevent partial deduction on failure).
+     c) Deducts the inventory for each product via ProductService.
+     d) Saves the new Order via OrderRepository.
+     e) Clears the user's cart.
+
+4. Data Layer: Repositories (*Repository.java)
+   - Store application state in-memory using Java Collections.
+   - Provide CRUD (Create, Read, Update, Delete) methods for Services to access data.
+
+================================================
+
+COLLECTIONS USED, WHY, AND ALTERNATIVES
+
+1. CustomerRepository
+   - `Map<Integer, Customer> customers = new HashMap<>();`
+     Why: The customer ID is unique and acts as a primary key. A HashMap provides O(1) average time complexity for lookups, making `findById` extremely fast. 
+     Why not ArrayList: An ArrayList would require iterating through all customers O(N) to find a specific ID.
+   - `Map<Integer, List<CartItem>> customerCarts = new HashMap<>();`
+     Why: Maps a customer ID directly to their cart. The cart itself is an `ArrayList<CartItem>`.
+      A List is appropriate here because carts usually contain very few items, 
+      so iterating through them to update/remove an item is fast enough, 
+      and order of insertion is preserved.
+
+2. ProductRepository
+   - `List<Product> products = new ArrayList<>();`
+     Why: Provides dynamic resizing and fast iteration. Many operations on products involve searching by criteria (name, category, price range), which requires iterating over all products anyway.
+     Why not HashMap: While a HashMap would make `findById` faster, an ArrayList makes filtering and streaming operations straightforward. (Though a Map<Integer, Product> could also have been used for faster ID lookups).
+
+3. OrderRepository
+   - `List<Order> orders = new ArrayList<>();`
+     Why: Orders are frequently appended and then iterated over to find all orders for a specific customer or to display all orders to an admin. An ArrayList provides O(1) appending and efficient iteration.
+
+================================================
+
+HOW WE HANDLE UPDATES (Price, Quantity, Address, etc.)
+
+Because our application stores objects in-memory using Java Collections, the collections store references to the objects, not copies. 
+
+When a user wants to update an address (in Customer) or a price (in Product):
+1. The Service layer fetches the object reference from the Repository (e.g., `Product p = getProductById(id)`).
+2. The UI is shown the current value by calling the getter (e.g., `p.getPrice()`).
+3. The user inputs the new value.
+4. The Service layer calls the setter on the object (e.g., `p.setPrice(newPrice)`).
+5. Because the object in the collection is exactly the same instance in memory, the update is instantly reflected everywhere in the application. No separate "save" method is strictly required for in-memory lists, though calling one is good practice if we were using a real database.
